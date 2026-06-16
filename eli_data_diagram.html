@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Eli Data Model</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f8; }
+
+header {
+  background: #1a1a2e;
+  color: white;
+  padding: 13px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.legend {
+  background: white;
+  border-bottom: 1px solid #e5e7ef;
+  padding: 8px 24px;
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  font-size: 12px;
+  color: #6b7280;
+}
+.legend-item { display: flex; align-items: center; gap: 6px; }
+.legend-dot { width: 11px; height: 11px; border-radius: 2px; }
+
+.canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 78px);
+  overflow: auto;
+}
+#canvas {
+  transform-origin: top left;
+}
+.zoom-controls {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  z-index: 100;
+  font-size: 13px;
+  color: #374151;
+}
+.zoom-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #e5e7eb;
+  border-radius: 5px;
+  background: #f9fafb;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  user-select: none;
+  color: #374151;
+}
+.zoom-btn:hover { background: #f3f4f6; }
+.zoom-label { min-width: 40px; text-align: center; font-size: 12px; color: #6b7280; }
+
+#canvas {
+  position: relative;
+  width: 1800px;
+  height: 3100px;
+}
+
+svg#lines {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Cards ── */
+.table-card {
+  position: absolute;
+  width: 260px;
+  background: white;
+  border-radius: 9px;
+  border: 2px solid #e5e7ef;
+  z-index: 2;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+  transition: box-shadow 0.15s, transform 0.12s;
+}
+.table-card:hover {
+  box-shadow: 0 6px 20px rgba(0,0,0,0.13);
+  transform: translateY(-2px);
+  z-index: 10;
+}
+
+.card-header {
+  padding: 7px 12px;
+  border-radius: 7px 7px 0 0;
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+.card-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a1a2e;
+  padding: 8px 12px 6px;
+  border-bottom: 2px solid #f3f4f6;
+}
+.card-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  font-size: 11px;
+  border-bottom: 1px solid #f9fafb;
+}
+.card-field:last-child { border-bottom: none; padding-bottom: 8px; }
+.card-field.critical { border-left: 3px solid #f59e0b; padding-left: 9px; background: #fffdf5; }
+.card-field.critical .cf-name { font-weight: 700; color: #111827; }
+.card-field.critical .cf-name.pk { color: #b45309; }
+.card-field.critical .cf-name.fk { color: #1d4ed8; }
+.cf-name { color: #374151; font-weight: 500; flex: 1; min-width: 0; }
+.cf-name.pk { color: #d97706; font-weight: 700; }
+.cf-name.pk::before { content: '🔑 '; font-size: 9px; }
+.cf-name.fk { color: #2563eb; }
+.cf-name.fk::before { content: '→ '; font-size: 10px; font-weight: 700; }
+.cf-type { color: #b0b8c8; font-size: 10px; flex-shrink: 0; }
+.cf-meta { display: none; padding: 3px 12px 6px 12px; gap: 20px; background: #f8f9fc; border-bottom: 1px solid #f0f1f5; flex-wrap: wrap; }
+body.meta-expanded .cf-meta { display: flex; }
+.cf-meta-item { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.cf-meta-item.def-item { flex: 1; }
+.cf-meta-key { font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #d1d5db; flex-shrink: 0; }
+.cf-meta-val { font-size: 9.5px; color: #9ca3af; font-style: italic; }
+.cf-meta-val.empty { color: #d1d5db; font-style: normal; }
+
+/* Status value groups inside cards */
+.status-group {
+  padding: 6px 12px 2px;
+  border-bottom: 1px solid #f3f4f6;
+}
+.status-group-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #9ca3af;
+  margin-bottom: 3px;
+}
+.status-group-label:not(.no-asterisk)::after {
+  content: '*';
+}
+.exhaustive-note {
+  font-size: 9px;
+  color: #9ca3af;
+  padding: 4px 12px 8px;
+  font-style: italic;
+}
+.status-group-values {
+  font-size: 10px;
+  color: #6b7280;
+  line-height: 1.7;
+}
+.status-pill {
+  display: inline-block;
+  background: #f3f4f6;
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin: 1px 2px 1px 0;
+  font-size: 9.5px;
+  color: #374151;
+}
+
+/* Ledger examples */
+.ledger-examples {
+  border-top: 2px solid #f3f4f6;
+  padding: 8px 12px 10px;
+}
+.ledger-examples-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #9ca3af;
+  margin-bottom: 0;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  user-select: none;
+}
+.ledger-examples-label::-webkit-details-marker { display: none; }
+.ledger-examples-label::before {
+  content: '▶';
+  font-size: 7px;
+  transition: transform 0.15s;
+  display: inline-block;
+}
+details[open] .ledger-examples-label::before {
+  transform: rotate(90deg);
+}
+details[open] .ledger-examples-label {
+  margin-bottom: 8px;
+}
+.ledger-scenario {
+  margin-bottom: 8px;
+  background: #fafafa;
+  border-radius: 5px;
+  padding: 6px 8px;
+  border: 1px solid #f0f0f0;
+}
+.ledger-scenario:last-child { margin-bottom: 0; }
+.scenario-title {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #374151;
+  margin-bottom: 4px;
+}
+.scenario-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  color: #6b7280;
+  padding: 1px 0;
+}
+.scenario-row .pos { color: #059669; font-weight: 600; }
+.scenario-row .neg { color: #dc2626; font-weight: 600; }
+.scenario-net {
+  font-size: 9.5px;
+  font-weight: 700;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed #e5e7eb;
+  text-align: right;
+}
+.scenario-net.profit { color: #059669; }
+.scenario-net.loss { color: #dc2626; }
+
+/* Layer label */
+.layer-label {
+  position: absolute;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #c4c9d8;
+  left: 20px;
+}
+
+/* Color themes */
+.ref .card-header   { background: #059669; }
+.ref  { border-color: #d1fae5; }
+.core .card-header  { background: #1a1a2e; }
+.core { border-color: #e5e7ef; }
+.event .card-header { background: #2563eb; }
+.event { border-color: #dbeafe; }
+.collection .card-header { background: #7c3aed; }
+.collection { border-color: #ede9fe; }
+.spv .card-header { background: #d97706; }
+.spv { border-color: #fef3c7; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div style="font-size:16px;font-weight:700">Eli Data Model</div>
+    <div style="font-size:12px;color:#8891a8;margin-top:2px">Pass 1 · Approved claim lifecycle</div>
+  </div>
+</header>
+
+<div class="legend">
+  <div class="legend-item" data-section="sec-reference" title="Double-click to jump"><div class="legend-dot" style="background:#059669"></div> Reference</div>
+  <div class="legend-item" data-section="sec-core" title="Double-click to jump"><div class="legend-dot" style="background:#1a1a2e"></div> Core</div>
+  <div class="legend-item" data-section="sec-events" title="Double-click to jump"><div class="legend-dot" style="background:#2563eb"></div> Events</div>
+  <div class="legend-item" data-section="sec-payments" title="Double-click to jump"><div class="legend-dot" style="background:#7c3aed"></div> Payments</div>
+  <div class="legend-item" data-section="sec-spv" title="Double-click to jump"><div class="legend-dot" style="background:#d97706"></div> Viola SPV</div>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+    <button id="toggle-meta" style="font-size:11px;padding:3px 10px;border:1px solid #e5e7eb;border-radius:5px;background:#f9fafb;cursor:pointer;color:#6b7280;">⊕ source &amp; definition</button>
+    <span style="font-size:11px;color:#9ca3af">🔑 primary key &nbsp;→ foreign key</span>
+  </div>
+</div>
+
+<div id="outstanding-bar" style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:8px 24px;font-size:12px;">
+  <details>
+    <summary style="cursor:pointer;font-weight:700;color:#92400e;list-style:none;display:flex;align-items:center;gap:6px;user-select:none;">
+      <span id="outstanding-arrow" style="font-size:9px;transition:transform 0.15s;display:inline-block;">▶</span>
+      <span style="letter-spacing:0.5px;text-transform:uppercase;font-size:11px;">⚠ Outstanding</span>
+      <span style="font-weight:400;color:#b45309;margin-left:4px;font-size:11px;">— open questions &amp; unresolved items</span>
+    </summary>
+    <ul id="outstanding-list" style="margin-top:8px;padding-left:20px;color:#78350f;line-height:1.8;">
+      <li>Where/how does Purchase Order get accounted for?</li>
+      <li>How/where does Roan break apart bulk payments into individual claims?</li>
+      <li>Is Airbyte ingesting all transactions from Brex &amp; SVB?</li>
+    </ul>
+  </details>
+</div>
+
+<div class="zoom-controls">
+  <button class="zoom-btn" id="zoom-out">−</button>
+  <span class="zoom-label" id="zoom-label">100%</span>
+  <button class="zoom-btn" id="zoom-in">+</button>
+  <button class="zoom-btn" id="zoom-reset" title="Reset zoom" style="font-size:11px;width:auto;padding:0 6px;">Reset</button>
+</div>
+
+<div class="canvas-wrap" id="canvas-wrap">
+  <div id="canvas">
+    <svg id="lines"></svg>
+
+    <!-- Layer labels -->
+    <div class="layer-label" id="sec-reference" style="top:24px">Reference</div>
+    <div class="layer-label" id="sec-core" style="top:404px">Core</div>
+    <div class="layer-label" id="sec-events" style="top:824px">App Events</div>
+    <div class="layer-label" id="sec-claim-events" style="top:1244px">Claim Events</div>
+    <div class="layer-label" id="sec-payments" style="top:1940px">Payments</div>
+    <div class="layer-label" id="sec-spv" style="top:2460px">Viola SPV</div>
+
+    <!-- ══ REFERENCE ══ -->
+
+    <div class="table-card ref" id="t-programs" style="left:200px;top:44px">
+      <div class="card-header">Reference</div>
+      <div class="card-name">programs</div>
+      <div class="card-field"><span class="cf-name pk">program_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical"><span class="cf-name">program_name</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical"><span class="cf-name">program_state</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">funding_source</span><span class="cf-type">VARCHAR</span></div>
+    </div>
+
+    <div class="table-card ref" id="t-incentives" style="left:500px;top:44px">
+      <div class="card-header">Reference</div>
+      <div class="card-name">incentives</div>
+      <div class="card-field"><span class="cf-name pk">incentive_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">program_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">incentive_name</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">description</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">incentive_amount</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field"><span class="cf-name">equipment_type</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">eligibility_requirements</span><span class="cf-type">VARIANT</span></div>
+    </div>
+
+    <div class="table-card ref" id="t-factor-rates" style="left:800px;top:44px;width:260px">
+      <div class="card-header">Reference</div>
+      <div class="card-name">incentive_factor_rates</div>
+      <div class="card-field"><span class="cf-name pk">rate_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">incentive_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-definition="e.g. 0.04 = 4% of gross value"><span class="cf-name">factor_rate</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field"><span class="cf-name">effective_from</span><span class="cf-type">DATE</span></div>
+      <div class="card-field"><span class="cf-name">effective_to</span><span class="cf-type">DATE</span></div>
+      <div class="card-field" style="padding-bottom:2px"><span class="cf-name" style="color:#9ca3af;font-size:10px;font-style:italic">nullable · null = currently active</span></div>
+      <div class="card-field"><span class="cf-name">created_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field"><span class="cf-name">created_by</span><span class="cf-type">VARCHAR</span></div>
+    </div>
+
+    <!-- ══ CORE ══ -->
+
+    <div class="table-card core" id="t-applications" style="left:80px;top:424px">
+      <div class="card-header">Core (Excl. Test Apps)</div>
+      <div class="card-name">applications</div>
+      <div class="card-field critical"><span class="cf-name pk">app_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical"><span class="cf-name">submitted_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field critical"><span class="cf-name fk">contractor_org_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical"><span class="cf-name">contractor_org</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">project_invoice_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" data-definition="admin/POC who submitted application"><span class="cf-name">contact_name</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">contact_email</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">eli_processor_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">eli_processor_name</span><span class="cf-type">VARCHAR</span></div>
+    </div>
+
+    <div class="table-card core" id="t-claims" style="left:500px;top:424px">
+      <div class="card-header">Core</div>
+      <div class="card-name">claims</div>
+      <div class="card-field critical"><span class="cf-name pk">claim_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">app_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">incentive_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical"><span class="cf-name">eli_predicted_gross_incentive_value</span><span class="cf-type">NUMBER</span></div>
+    </div>
+
+    <div class="table-card core" id="t-project-invoices" style="left:780px;top:424px;width:260px">
+      <div class="card-header">Core</div>
+      <div class="card-name">project_invoices</div>
+      <div class="card-field"><span class="cf-name pk">invoice_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">app_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">homeowner_name</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">project_address</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">project_state</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" data-definition="individual who performed the work"><span class="cf-name">installer_name</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">installer_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">equipment_details</span><span class="cf-type">VARIANT</span></div>
+      <div class="card-field"><span class="cf-name">invoice_amount</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field"><span class="cf-name">invoice_date</span><span class="cf-type">DATE</span></div>
+    </div>
+
+    <!-- ══ APP EVENTS ══ -->
+
+    <div class="table-card event" id="t-app-status" style="left:80px;top:844px;width:300px">
+      <div class="card-header">App Events</div>
+      <div class="card-name">application_events</div>
+      <div class="card-field"><span class="cf-name pk">event_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">app_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">event_type</span><span class="cf-type">VARCHAR</span></div>
+      <div class="status-group">
+        <div class="status-group-label no-asterisk">Examples</div>
+        <div class="status-group-values">
+          <span class="status-pill">application_started</span>
+          <span class="status-pill">application_submitted</span>
+          <span class="status-pill">application_assigned_to_processor</span>
+          <span class="status-pill">application_first_opened_by_processor</span>
+          <span class="status-pill">additional_info_requested</span>
+          <span class="status-pill">additional_info_received</span>
+          <span class="status-pill">document_uploaded</span>
+          <span class="status-pill">application_returned_to_contractor</span>
+          <span class="status-pill">application_resubmitted</span>
+          <span class="status-pill">application_withdrawn</span>
+          <span class="status-pill">application_closed</span>
+          <span class="status-pill" style="opacity:0.7">eligibility_check_passed †</span>
+          <span class="status-pill" style="opacity:0.7">eligibility_check_failed †</span>
+        </div>
+        <div style="font-size:9px;color:#9ca3af;font-style:italic;margin-top:4px">† confirm with ops team</div>
+      </div>
+      <div class="card-field"><span class="cf-name">occurred_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field"><span class="cf-name">actor_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">metadata</span><span class="cf-type">VARIANT</span></div>
+    </div>
+
+    <!-- ══ CLAIM EVENTS ══ -->
+
+    <div class="table-card event" id="t-claim-status" style="left:80px;top:1264px;width:320px">
+      <div class="card-header">Claim Events</div>
+      <div class="card-name">claim_events</div>
+      <div class="card-field"><span class="cf-name pk">event_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">claim_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">event_type</span><span class="cf-type">VARCHAR</span></div>
+      <div class="status-group">
+        <div class="status-group-label no-asterisk">Examples</div>
+        <div class="status-group-values">
+          <span class="status-pill">claim_created</span>
+          <span class="status-pill">claim_approved_by_processor</span>
+          <span class="status-pill">claim_submitted_to_program</span>
+          <span class="status-pill">claim_resubmitted_to_program</span>
+          <span class="status-pill">program_requested_more_info</span>
+          <span class="status-pill">additional_docs_submitted_to_program</span>
+          <span class="status-pill">claim_approved_by_program</span>
+          <span class="status-pill">claim_denied_by_program</span>
+          <span class="status-pill">appeal_submitted</span>
+          <span class="status-pill">appeal_approved</span>
+          <span class="status-pill">appeal_denied</span>
+          <span class="status-pill">inspection_requested</span>
+          <span class="status-pill">inspector_assigned</span>
+          <span class="status-pill">inspection_scheduled</span>
+          <span class="status-pill">inspection_rescheduled</span>
+          <span class="status-pill">inspection_no_show</span>
+          <span class="status-pill">inspection_passed</span>
+          <span class="status-pill">inspection_failed</span>
+          <span class="status-pill">collection_received</span>
+          <span class="status-pill">payment_failed</span>
+          <span class="status-pill">payment_reversed</span>
+          <span class="status-pill">claim_sold_to_spv</span>
+          <span class="status-pill">claim_repurchased_from_spv</span>
+          <span class="status-pill">claim_closed</span>
+        </div>
+      </div>
+      <div class="card-field"><span class="cf-name">occurred_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field"><span class="cf-name">actor_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">metadata</span><span class="cf-type">VARIANT</span></div>
+    </div>
+
+    <!-- ══ PAYMENTS ══ -->
+
+    <div class="table-card event" id="t-advance" style="left:80px;top:1960px">
+      <div class="card-header">Payments</div>
+      <div class="card-name">claim_purchased</div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name pk">event_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical"><span class="cf-name fk">claim_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical"><span class="cf-name">purchased_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">cleared_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">purchase_amount</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">payment_method</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">source_bank_account</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">bank_ach_reference</span><span class="cf-type">VARCHAR</span></div>
+    </div>
+
+    <div class="table-card collection" id="t-program-payments" style="left:360px;top:1960px">
+      <div class="card-header">Payments</div>
+      <div class="card-name">bulk_collections</div>
+      <div class="card-field" style="padding-bottom:2px"><span class="cf-name" style="color:#9ca3af;font-size:10px;font-style:italic">Programs pay Eli in different ways (ACH, check, etc.)</span></div>
+      <div class="card-field critical" data-source="(TBD from Roan)"><span class="cf-name pk">collection_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name fk">program_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex" data-definition="e.g. physical_check · ach · wire"><span class="cf-name">payment_method</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">bank_transaction_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">bank_account_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">amount_received</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field critical" data-source="SVB &amp; Brex"><span class="cf-name">received_at</span><span class="cf-type">TIMESTAMP</span></div>
+    </div>
+
+    <div class="table-card collection" id="t-payment-lines" style="left:650px;top:1960px">
+      <div class="card-header">Payments</div>
+      <div class="card-name">collection_line_items</div>
+      <div class="card-field critical" data-source="(TBD from Roan)"><span class="cf-name pk">line_item_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-source="(TBD from Roan)"><span class="cf-name fk">collection_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical"><span class="cf-name fk">claim_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field critical" data-source="(TBD from Roan)"><span class="cf-name">amount_allocated</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field critical" data-source="(TBD from Roan)"><span class="cf-name">amount_expected</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field critical" data-source="(TBD from Roan)"><span class="cf-name">match_status</span><span class="cf-type">VARCHAR</span></div>
+      <div class="status-group">
+        <div class="status-group-label">Values</div>
+        <div class="status-group-values">
+          <span class="status-pill">matched</span>
+          <span class="status-pill">over_payment</span>
+          <span class="status-pill">under_payment</span>
+          <span class="status-pill">unmatched</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-card collection" id="t-claim-ledger" style="left:960px;top:1960px;width:260px">
+      <div class="card-header">Payments</div>
+      <div class="card-name">claim_ledger</div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name pk">ledger_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">claim_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name">entry_type</span><span class="cf-type">VARCHAR</span></div>
+      <div class="status-group">
+        <div class="status-group-label">Values</div>
+        <div class="status-group-values">
+          <span class="status-pill">claim_purchased</span>
+          <span class="status-pill">collection_received</span>
+          <span class="status-pill">contractor_clawback</span>
+          <span class="status-pill">clawback_netted</span>
+          <span class="status-pill">adjustment</span>
+          <span class="status-pill">writeoff</span>
+        </div>
+      </div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name">amount</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field" style="padding-bottom:2px"><span class="cf-name" style="color:#9ca3af;font-size:10px;font-style:italic">negative = out · positive = in</span></div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name">source_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name">bank_account</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name">bank_reference_number</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name">netted_to_claim_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" style="padding-bottom:2px"><span class="cf-name" style="color:#9ca3af;font-size:10px;font-style:italic">nullable · set when clawback is resolved</span></div>
+      <div class="card-field" data-source="SVB &amp; Brex"><span class="cf-name">entered_at</span><span class="cf-type">TIMESTAMP</span></div>
+
+      <details class="ledger-examples">
+        <summary class="ledger-examples-label">Examples</summary>
+
+        <div class="ledger-scenario">
+          <div class="scenario-title">✓ Clean collection</div>
+          <div class="scenario-row"><span>claim_purchased</span><span class="neg">−9,500</span></div>
+          <div class="scenario-row"><span>collection_received</span><span class="pos">+10,000</span></div>
+          <div class="scenario-net profit">net: +500 revenue</div>
+        </div>
+
+        <div class="ledger-scenario">
+          <div class="scenario-title">⚠ Split payment</div>
+          <div class="scenario-row"><span>claim_purchased</span><span class="neg">−9,500</span></div>
+          <div class="scenario-row"><span>collection_received</span><span class="pos">+5,000</span></div>
+          <div class="scenario-row"><span>collection_received</span><span class="pos">+5,000</span></div>
+          <div class="scenario-net profit">net: +500 revenue</div>
+        </div>
+
+        <div class="ledger-scenario">
+          <div class="scenario-title">✗ Program denies</div>
+          <div class="scenario-row"><span>claim_purchased</span><span class="neg">−9,500</span></div>
+          <div class="scenario-row"><span>writeoff</span><span class="neg">−9,500</span></div>
+          <div class="scenario-net loss">net: −9,500 loss</div>
+        </div>
+
+        <div class="ledger-scenario">
+          <div class="scenario-title">↩ Contractor clawback</div>
+          <div class="scenario-row"><span>claim_purchased</span><span class="neg">−9,500</span></div>
+          <div class="scenario-row"><span>collection_received</span><span class="pos">+9,000</span></div>
+          <div class="scenario-row"><span>contractor_clawback</span><span class="pos">+1,000 owed</span></div>
+          <div class="scenario-row" style="color:#9ca3af;font-size:9px;padding-top:2px"><span>→ netted_to_claim_id set on next advance</span></div>
+          <div class="scenario-net profit">net: +500 (pending)</div>
+        </div>
+      </details>
+    </div>
+
+    <!-- ══ VIOLA SPV ══ -->
+
+    <div class="table-card spv" id="t-spv-claims" style="left:80px;top:2480px;width:300px">
+      <div class="card-header">Viola SPV</div>
+      <div class="card-name">spv_claims</div>
+      <div class="card-field"><span class="cf-name pk">spv_claim_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name fk">claim_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field"><span class="cf-name">sold_to_spv_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field" data-definition="e.g. 0.925 = 92.5%"><span class="cf-name">advance_rate_on_purchase_price</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field"><span class="cf-name">purchase_amount</span><span class="cf-type">NUMBER</span></div>
+      <div class="card-field"><span class="cf-name">repurchased_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field" style="padding-bottom:2px"><span class="cf-name" style="color:#9ca3af;font-size:10px;font-style:italic">nullable · set if SPV sells back to Eli</span></div>
+      <div class="card-field"><span class="cf-name">retired_at</span><span class="cf-type">TIMESTAMP</span></div>
+      <div class="card-field" style="padding-bottom:2px"><span class="cf-name" style="color:#9ca3af;font-size:10px;font-style:italic">nullable · null = still active in borrowing base</span></div>
+      <div class="card-field"><span class="cf-name">retired_reason</span><span class="cf-type">VARCHAR</span></div>
+      <div class="status-group">
+        <div class="status-group-label">Values</div>
+        <div class="status-group-values">
+          <span class="status-pill">collection_received</span>
+          <span class="status-pill">repurchased</span>
+          <span class="status-pill">written_off</span>
+        </div>
+      </div>
+      <div class="card-field"><span class="cf-name fk">retiring_collection_id</span><span class="cf-type">VARCHAR</span></div>
+      <div class="card-field" style="padding-bottom:2px"><span class="cf-name" style="color:#9ca3af;font-size:10px;font-style:italic">nullable · FK to collection_line_items</span></div>
+    </div>
+
+  </div><!-- #canvas -->
+</div>
+
+<script>
+function midBottom(id) {
+  const el = document.getElementById(id);
+  return { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight };
+}
+function midTop(id) {
+  const el = document.getElementById(id);
+  return { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop };
+}
+function midRight(id) {
+  const el = document.getElementById(id);
+  return { x: el.offsetLeft + el.offsetWidth, y: el.offsetTop + el.offsetHeight / 2 };
+}
+function midLeft(id) {
+  const el = document.getElementById(id);
+  return { x: el.offsetLeft, y: el.offsetTop + el.offsetHeight / 2 };
+}
+
+function curve(svg, x1, y1, x2, y2, color) {
+  const my = (y1 + y2) / 2;
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', color);
+  path.setAttribute('stroke-width', '1.8');
+  svg.appendChild(path);
+}
+
+function straight(svg, x1, y1, x2, y2, color) {
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+  line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+  line.setAttribute('stroke', color);
+  line.setAttribute('stroke-width', '1.8');
+  svg.appendChild(line);
+}
+
+function bar(svg, x, y, angle, color, size=14) {
+  const px = -Math.sin(angle) * size / 2;
+  const py =  Math.cos(angle) * size / 2;
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  line.setAttribute('x1', x + px); line.setAttribute('y1', y + py);
+  line.setAttribute('x2', x - px); line.setAttribute('y2', y - py);
+  line.setAttribute('stroke', color);
+  line.setAttribute('stroke-width', '2.5');
+  line.setAttribute('stroke-linecap', 'round');
+  svg.appendChild(line);
+}
+
+function crowsFoot(svg, x, y, angle, color, size=22, spread=0.42) {
+  [0, -spread, spread].forEach(offset => {
+    const a = angle + offset;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x - Math.cos(a) * size);
+    line.setAttribute('y1', y - Math.sin(a) * size);
+    line.setAttribute('x2', x);
+    line.setAttribute('y2', y);
+    line.setAttribute('stroke', color);
+    line.setAttribute('stroke-width', '2.5');
+    line.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(line);
+  });
+}
+
+function oneToManyCurve(svg, x1, y1, x2, y2, color) {
+  curve(svg, x1, y1, x2, y2, color);
+  bar(svg, x1, y1 + 10, Math.PI / 2, color);
+  crowsFoot(svg, x2, y2 - 8, Math.PI / 2, color);
+}
+
+function oneToManyHoriz(svg, x1, y1, x2, y2, color) {
+  const dir = x2 > x1 ? 0 : Math.PI;
+  straight(svg, x1, y1, x2, y2, color);
+  bar(svg, x1 + (x2 > x1 ? 10 : -10), y1, dir, color);
+  crowsFoot(svg, x2 + (x2 > x1 ? -8 : 8), y2, dir, color);
+}
+
+let canvasNaturalHeight = 3300;
+
+function autoLayoutSections() {
+  const LABEL_TO_CARD = 20;
+  const GAP = 60;
+  const sections = [
+    { labelId: 'sec-reference',    cardIds: ['t-programs','t-incentives','t-factor-rates'] },
+    { labelId: 'sec-core',         cardIds: ['t-applications','t-claims','t-project-invoices'] },
+    { labelId: 'sec-events',       cardIds: ['t-app-status'] },
+    { labelId: 'sec-claim-events', cardIds: ['t-claim-status'] },
+    { labelId: 'sec-payments',     cardIds: ['t-advance','t-program-payments','t-payment-lines','t-claim-ledger'] },
+    { labelId: 'sec-spv',          cardIds: ['t-spv-claims'] }
+  ];
+  let labelTop = 24;
+  sections.forEach(section => {
+    const labelEl = document.getElementById(section.labelId);
+    if (labelEl) labelEl.style.top = labelTop + 'px';
+    const cardTop = labelTop + LABEL_TO_CARD;
+    section.cardIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.top = cardTop + 'px';
+    });
+    let maxH = 0;
+    section.cardIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) maxH = Math.max(maxH, el.offsetHeight);
+    });
+    labelTop = cardTop + maxH + GAP;
+  });
+  canvasNaturalHeight = labelTop + 120;
+  document.getElementById('canvas').style.height = canvasNaturalHeight + 'px';
+}
+
+function drawLines() {
+  const svg = document.getElementById('lines');
+  svg.innerHTML = '';
+
+  const GREEN = '#059669';
+  const DARK  = '#94a3b8';
+  const BLUE  = '#93c5fd';
+
+  // programs (1) → incentives (many)
+  const p = midRight('t-programs'), inc = midLeft('t-incentives');
+  oneToManyHoriz(svg, p.x, p.y, inc.x, inc.y, GREEN);
+
+  // incentives (1) → incentive_factor_rates (many)
+  const incr = midRight('t-incentives'), frLeft = midLeft('t-factor-rates');
+  oneToManyHoriz(svg, incr.x, incr.y, frLeft.x, frLeft.y, GREEN);
+
+  // incentives (1) → claims (many)
+  const incb = midBottom('t-incentives'), cl = midTop('t-claims');
+  oneToManyCurve(svg, incb.x, incb.y, cl.x, cl.y, GREEN);
+
+  // applications (1) → claims (many)
+  const ab = midRight('t-applications'), cb = midLeft('t-claims');
+  oneToManyHoriz(svg, ab.x, ab.y, cb.x, cb.y, DARK);
+
+  // applications (1) → project_invoices (1:1) — dashed line above cards
+  const appTop = midTop('t-applications'), invTop = midTop('t-project-invoices');
+  const piPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  const piMidX = (appTop.x + invTop.x) / 2;
+  const piY = Math.min(appTop.y, invTop.y) - 28;
+  piPath.setAttribute('d', `M${appTop.x},${appTop.y} C${appTop.x},${piY} ${invTop.x},${piY} ${invTop.x},${invTop.y}`);
+  piPath.setAttribute('fill','none'); piPath.setAttribute('stroke','#94a3b8');
+  piPath.setAttribute('stroke-width','1.5'); piPath.setAttribute('stroke-dasharray','4,3');
+  svg.appendChild(piPath);
+  bar(svg, appTop.x, appTop.y + 10, Math.PI / 2, DARK);
+  bar(svg, invTop.x, invTop.y + 10, Math.PI / 2, DARK);
+
+  // applications (1) → application_status_changed (many)
+  const appb = midBottom('t-applications'), ase = midTop('t-app-status');
+  oneToManyCurve(svg, appb.x, appb.y, ase.x, ase.y, BLUE);
+
+  // claims (1) → claim status (many)
+  const src = midBottom('t-claims'), dst = midTop('t-claim-status');
+  oneToManyCurve(svg, src.x, src.y, dst.x, dst.y, BLUE);
+
+  // claims (1) → claim_purchased (many)
+  const clAdv = midBottom('t-claims'), advTop = midTop('t-advance');
+  oneToManyCurve(svg, clAdv.x, clAdv.y, advTop.x, advTop.y, BLUE);
+
+  // program_payments (1) → payment_line_items (many)
+  const pp = midRight('t-program-payments'), pl = midLeft('t-payment-lines');
+  oneToManyHoriz(svg, pp.x, pp.y, pl.x, pl.y, DARK);
+
+  // claims (1) → collection_line_items (many)
+  const clpl = midBottom('t-claims'), plTop = midTop('t-payment-lines');
+  oneToManyCurve(svg, clpl.x, clpl.y, plTop.x, plTop.y, DARK);
+
+  // claims (1) → claim_ledger (many)
+  const clled = midBottom('t-claims'), ledTop = midTop('t-claim-ledger');
+  oneToManyCurve(svg, clled.x, clled.y, ledTop.x, ledTop.y, DARK);
+
+  // claims (1) → spv_claims (many) — dashed amber line
+  const clSpv = midBottom('t-claims'), spvTop = midTop('t-spv-claims');
+  const spvPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  const spvMidY = (clSpv.y + spvTop.y) / 2;
+  spvPath.setAttribute('d', `M${clSpv.x},${clSpv.y} C${clSpv.x},${spvMidY} ${spvTop.x},${spvMidY} ${spvTop.x},${spvTop.y}`);
+  spvPath.setAttribute('fill','none');
+  spvPath.setAttribute('stroke','#f59e0b');
+  spvPath.setAttribute('stroke-width','1.5');
+  spvPath.setAttribute('stroke-dasharray','6,4');
+  spvPath.setAttribute('opacity','0.55');
+  svg.appendChild(spvPath);
+
+  // Dashed sequence arrows between claim events
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  const marker = document.createElementNS('http://www.w3.org/2000/svg','marker');
+  marker.setAttribute('id','arr'); marker.setAttribute('markerWidth','7');
+  marker.setAttribute('markerHeight','7'); marker.setAttribute('refX','3');
+  marker.setAttribute('refY','3.5'); marker.setAttribute('orient','auto');
+  const poly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  poly.setAttribute('points','0 0, 7 3.5, 0 7'); poly.setAttribute('fill','#cbd5e1');
+  marker.appendChild(poly); defs.appendChild(marker);
+  svg.insertBefore(defs, svg.firstChild);
+
+  ['t-advance','t-program-payments','t-payment-lines','t-claim-ledger'].reduce((prev, curr) => {
+    if (!prev) return curr;
+    const from = midRight(prev), to = midLeft(curr);
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', `M${from.x},${from.y} L${to.x},${to.y}`);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke','#cbd5e1');
+    path.setAttribute('stroke-width','1.5');
+    path.setAttribute('stroke-dasharray','5,4');
+    path.setAttribute('marker-end','url(#arr)');
+    svg.appendChild(path);
+    return curr;
+  }, null);
+}
+
+window.addEventListener('load', () => { autoLayoutSections(); drawLines(); });
+window.addEventListener('resize', drawLines);
+
+// Zoom
+let scale = 1;
+const canvas = document.getElementById('canvas');
+const wrap = document.getElementById('canvas-wrap');
+const label = document.getElementById('zoom-label');
+
+function setZoom(z) {
+  scale = Math.min(2, Math.max(0.25, z));
+  canvas.style.transform = `scale(${scale})`;
+  canvas.style.width = (1800 * scale) + 'px';
+  canvas.style.height = (canvasNaturalHeight * scale) + 'px';
+  label.textContent = Math.round(scale * 100) + '%';
+}
+
+document.getElementById('zoom-in').addEventListener('click', () => setZoom(scale + 0.1));
+document.getElementById('zoom-out').addEventListener('click', () => setZoom(scale - 0.1));
+document.getElementById('zoom-reset').addEventListener('click', () => setZoom(1));
+
+wrap.addEventListener('wheel', e => {
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    setZoom(scale - e.deltaY * 0.001);
+  }
+}, { passive: false });
+
+// Double-click legend items to jump to section
+document.querySelectorAll('.legend-item[data-section]').forEach(item => {
+  item.style.cursor = 'pointer';
+  item.addEventListener('dblclick', () => {
+    const target = document.getElementById(item.dataset.section);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+
+// Inject source+definition sub-rows into every data field
+document.querySelectorAll('.table-card').forEach(card => {
+  card.querySelectorAll('.card-field').forEach(field => {
+    if (!field.querySelector('.cf-name') || !field.querySelector('.cf-type')) return;
+    const meta = document.createElement('div');
+    meta.className = 'cf-meta';
+    const srcVal = field.dataset.source || '';
+    const defVal = field.dataset.definition || '';
+    meta.innerHTML =
+      `<div class="cf-meta-item source-item"><span class="cf-meta-key">source</span><span class="cf-meta-val${srcVal ? '' : ' empty'}">${srcVal || '—'}</span></div>` +
+      `<div class="cf-meta-item def-item"><span class="cf-meta-key">definition</span><span class="cf-meta-val${defVal ? '' : ' empty'}">${defVal || '—'}</span></div>`;
+    field.insertAdjacentElement('afterend', meta);
+  });
+});
+
+// Toggle source & definition visibility
+const toggleBtn = document.getElementById('toggle-meta');
+toggleBtn.addEventListener('click', () => {
+  const expanded = document.body.classList.toggle('meta-expanded');
+  toggleBtn.textContent = expanded ? '⊖ source & definition' : '⊕ source & definition';
+  toggleBtn.style.background = expanded ? '#eff6ff' : '#f9fafb';
+  toggleBtn.style.borderColor = expanded ? '#bfdbfe' : '#e5e7eb';
+  toggleBtn.style.color = expanded ? '#2563eb' : '#6b7280';
+  autoLayoutSections();
+  drawLines();
+});
+
+// Outstanding bar arrow toggle
+document.querySelector('#outstanding-bar details').addEventListener('toggle', function() {
+  document.getElementById('outstanding-arrow').style.transform = this.open ? 'rotate(90deg)' : 'rotate(0deg)';
+});
+
+// Pin "* may not be exhaustive" to each card that has value groups
+document.querySelectorAll('.table-card').forEach(card => {
+  if (card.querySelector('.status-group')) {
+    const note = document.createElement('div');
+    note.className = 'exhaustive-note';
+    note.textContent = '* may not be accurate and/or exhaustive';
+    card.appendChild(note);
+  }
+});
+</script>
+</body>
+</html>
